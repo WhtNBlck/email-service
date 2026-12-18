@@ -1,0 +1,31 @@
+# Email Service — backend debugging log
+# Append-only. One entry per debugging session: date/time, symptom, finding, action.
+# Runtime application logs also go to storage/logs/laravel.log (LOG_CHANNEL=stack, LOG_STACK=single).
+
+[2026-12-18 05:36 +08:00] SETUP — Composer autoloader was missing (interrupted initial composer install).
+  Finding: vendor/ present but vendor/autoload.php absent; php artisan crashed with fatal on artisan:10.
+  Action: composer dump-autoload repaired vendor/autoload.php; php artisan --version => Laravel Framework 12.77.0.
+  Note: A later background `composer install` re-extracted packages and failed mid-way (slow GitHub dist download for
+  laravel/pint, corrupted 0-byte temp zip). vendor/ had to be reinstalled — see debugs.md.
+[2026-12-18 23:00 +08:00] SETUP — Background composer install from earlier had wiped vendor/ packages (slow GitHub dist
+  download for laravel/pint timed out; extraction failed with corrupted 0-byte temp zip).
+  Finding: php artisan fatal on missing vendor/symfony/deprecation-contracts/function.php.
+  Action: detached `composer install --no-interaction --prefer-dist` -> 111 installs, autoload regenerated.
+  Verify: php artisan --version -> Laravel Framework 12.77.0.
+
+[2026-12-18 23:02 +08:00] MIGRATE — `php artisan migrate --force` on MariaDB email_service.
+  Result: users, cache, jobs, applications, email_templates, email_deliveries, email_delivery_events — all DONE.
+
+[2026-12-18 23:03 +08:00] ROUTES — `php artisan route:list --path=api` -> GET api/v1/health, GET api/v1/application.
+
+[2026-12-18 23:04 +08:00] TEST FAILURE — HealthTest expected provider "null", got null; ProviderManagerTest threw
+  "Email provider driver [] is not configured".
+  Cause: env('EMAIL_PROVIDER', 'null') with EMAIL_PROVIDER=null -> Dotenv/env() converts "null" to PHP null.
+  Fix: config/email.php `env('EMAIL_PROVIDER') ?: 'null'`; ProviderManager `config('email.provider') ?: 'null'`.
+  Re-run: 19 passed (45 assertions).
+
+[2026-12-18 23:06 +08:00] HTTP — php artisan serve on 127.0.0.1:8124.
+  GET /api/v1/health -> 200 {"status":"ok","database":"ok","provider":"null"}
+  GET /api/v1/application (no headers) -> 401 missing_credentials
+  Provisioned dev app via `email:application:create` -> GET with X-App-Id/X-App-Secret -> 200, last_used_at set.
+  Cleanup: stopped server, deleted the verification-only application row (secret had been printed to terminal).

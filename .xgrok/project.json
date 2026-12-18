@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "setup": "integrated",
+  "languages": [
+    "JavaScript/TypeScript",
+    "PHP"
+  ],
+  "stacks": [
+    "Node.js",
+    "Composer"
+  ],
+  "markers": [
+    "package.json",
+    "composer.json"
+  ],
+  "suggestedRun": "npm run dev",
+  "createdAt": "2026-12-17T15:42:58.599Z",
+  "tool": "xgrok"
+}
