@@ -46,7 +46,7 @@ Missing ability → `403` with `error.code = "forbidden"`.
 Planned/known codes: `missing_credentials` (401), `invalid_credentials` (401), `application_inactive` (403),
 `forbidden` (403), `not_found` (404), `validation_failed` (422), `rate_limited` (429), `server_error` (500).
 
-## Implemented endpoints (setup phase)
+## Implemented endpoints
 
 ### `GET /api/v1/health` — public
 
@@ -58,7 +58,7 @@ Liveness/readiness probe; checks DB connectivity.
   "status": "ok",
   "api_version": "v1",
   "database": "ok",
-  "provider": "null",
+  "provider": "smtp",
   "time": "2026-12-18T15:06:47+00:00"
 }
 ```
@@ -83,19 +83,42 @@ Identity self-check for the calling application (returns its own record; never a
 }
 ```
 
-## Planned endpoints (NOT implemented in setup)
+## Planned endpoints (NOT implemented yet)
 
 These are the reserved API surface, documented now so the contract is clear.
-None of these routes exist yet — they will be implemented in a later phase.
+Template management, delivery retrieval, status and provider-callback routes below are not implemented.
+
+### Email submission — `POST /api/v1/emails` (ability: `email:send`) — **implemented**
+
+Request:
+
+| Field | Rules |
+|---|---|
+| `to` | required email, max 254 |
+| `to_name` | optional string, max 255 |
+| `reply_to` | optional email |
+| `template` | optional active template slug (application-scoped); mutually used instead of inline content |
+| `subject` | required unless `template` is given; max 998 |
+| `html` | required unless `template` or `text` is given; max 1,000,000 |
+| `text` | required unless `template` or `html` is given; derived from `html` (tags stripped) when omitted |
+| `variables` | optional map used for `{{var}}` interpolation in subject/html/text |
+| `metadata` | optional arbitrary map stored on the delivery |
+
+Headers: optional `Idempotency-Key` (max 191 chars; a UUID is generated when absent).
+
+Behaviour: resolves the template (422 `template` error when no active template matches), interpolates
+variables, persists an `EmailDelivery` with status `pending`, records a `queued` event, dispatches
+`SendEmailJob` on the `emails` queue, and answers `202`:
+
+```json
+{ "id": 1, "status": "pending" }
+```
+
+Re-submitting the same `Idempotency-Key` returns the existing record with `202` (a concurrent replay
+races are resolved via the unique `idempotency_key` constraint).
 
 ### Application authentication
 Authentication is credential-based (headers above); there is no login endpoint.
-
-### Email submission — `POST /api/v1/emails` (ability: `email:send`)
-Planned request fields: recipient (`to`), optional `template` slug + `variables`, or raw `subject` + `html`/`text`,
-`from` override (if allowed), `reply_to`, `metadata`, and an `Idempotency-Key` header.
-Response: `202 Accepted` with `{ "id": "...", "status": "pending" }`.
-Re-submitting the same `Idempotency-Key` for the same application returns the existing record.
 
 ### Template management (abilities: `templates:read`, `templates:write`)
 - `GET /api/v1/templates` — list the application's templates.

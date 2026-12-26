@@ -1,8 +1,10 @@
-# Provider Integration — Pending Owner Inputs
+# Provider Integration — Pending Owner Inputs (hosted providers)
 
-> Status: **UNCONFIGURED**. The external email provider has not been chosen or documented yet.
-> Default driver is `null` (`App\Services\Email\Providers\NullProvider`) which refuses to send.
-> Nothing in this repository guesses a provider, endpoint, header or payload schema.
+> Status: **SMTP configured**. `SmtpProvider` (`EMAIL_PROVIDER=smtp`) delivers through the SMTP server
+> configured with `EMAIL_SMTP_*` (Mailpit on `127.0.0.1:1025` locally). The `null` driver remains the
+> test default and refuses to send. This document lists what is still needed to add a **hosted provider
+> API adapter** (webhooks, status APIs) — nothing in this repository guesses a provider, endpoint,
+> header or payload schema.
 
 ## 1. Adapter contract (implemented)
 
@@ -32,7 +34,10 @@ Semantics:
 - `delivered` / `bounced` may only be set from verified provider feedback (callback/status query).
 - Unconfigured/unknown driver → `ProviderNotConfiguredException` (loud failure, never fake success).
 
-## 2. Required from the owner (still missing)
+## 2. Required from the owner for a hosted provider (still missing)
+
+The SMTP adapter needs no provider documentation — only env values. The items below are for adding an
+API-based provider (SendGrid, Postmark, SES, …) on top of the existing pipeline.
 
 ### A. Provider identity & environment
 - [ ] Provider name / product.
@@ -71,6 +76,6 @@ Semantics:
 3. Callback route `POST /api/v1/provider/callbacks/{provider}` only if `supportsCallbacks()` is true.
 4. Tests with `Http::fake()` for the documented request/response shapes.
 
-## 4. Not done, by design (setup scope)
-- No provider HTTP client, no guessed URLs, no guessed auth headers, no guessed schemas.
+## 4. Not done, by design
+- No hosted-provider HTTP client, no guessed URLs, no guessed auth headers, no guessed schemas (SMTP is complete; API adapters await docs).
 - No credentials stored in source; `.env.example` has empty `EMAIL_PROVIDER_*` placeholders.

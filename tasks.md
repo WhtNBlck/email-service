@@ -32,10 +32,24 @@
 - [x] Live HTTP: `GET /api/v1/health` 200; `GET /api/v1/application` 401 without creds, 200 with provisioned creds
 - [x] Incomplete dependencies documented (see `provider-integration.md`, `debugs.md`)
 
-## Next phase (NOT part of setup) — requires owner input first
-- [ ] Collect provider documentation → implement real `EmailProviderInterface` adapter
-- [ ] Implement `POST /api/v1/emails` + `SendEmailJob` on queue `emails`
+## Local consumer (done)
+- [x] Planner App client provisioned (`email:application:create "Planner App" --abilities=email:send`)
+- [x] `X-App-Id` and `X-App-Secret` stored only in Daily Planner `backend/.env` (not in this repo, not in git)
+- [x] Local ports: Planner API `http://localhost:8000`, Email Service `http://127.0.0.1:8001`
+
+## Delivery pipeline (done)
+- [x] `SmtpProvider` (Symfony Mailer `EsmtpTransport`; `smtp_not_configured`/transport errors → rejected `ProviderResult`)
+- [x] `config/email.php` `smtp` driver + `EMAIL_SMTP_*` / `EMAIL_FROM_*` settings; `.env` / `.env.example` (`EMAIL_PROVIDER=smtp`, `APP_URL=http://127.0.0.1:8001`)
+- [x] `POST /api/v1/emails` (ability `email:send`): `SendEmailRequest`, template resolution + `{{var}}` interpolation, `EmailDelivery` `pending` + `queued` event, `Idempotency-Key` header with unique-index race fallback, `202 {id, status}`
+- [x] `SendEmailJob` on queue `emails`: tenant `ApplicationContext` set/cleared, stale-`processing` recovery, `pending → processing → submitted/failed` transitions, config-driven `$tries`/`$backoff`, `retryOrFail`, `failed()` hook, explicit `application_id` on events
+- [x] Daily Planner wired as consumer (`EMAIL_SERVICE_URL` / `EMAIL_SERVICE_APP_ID` / `EMAIL_SERVICE_APP_SECRET` + `EmailServiceClient` / `NotificationDispatcher`)
+- [x] `phpunit.xml` pins `EMAIL_PROVIDER=null` so `ProviderManagerTest` keeps its default-null expectation
+- [x] Documentation updated (`README.md`, `architecture.md`, `api.md`, `features.md`, `provider-integration.md`, `rules.md`)
+
+## Next phase (requires owner input first)
+- [ ] Hosted-provider API adapter: collect provider documentation → implement real `EmailProviderInterface` adapter
 - [ ] Implement template endpoints
 - [ ] Implement delivery retrieval / status endpoints
 - [ ] Implement provider callback endpoint + signature verification when supported
-- [ ] Wire idempotency, retry + backoff, stale-processing recovery, rate limiting
+- [ ] Implement rate limiting
+- [ ] Feature tests for `POST /api/v1/emails` and `SendEmailJob` (not written yet; suite currently 19 passed / 45 assertions from setup)

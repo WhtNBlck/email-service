@@ -11,6 +11,8 @@ Standalone, application-agnostic email delivery service. Independent of the Plan
 
 A consuming application never implements provider delivery logic — it only calls the API.
 
+Locally the first consumer is the Daily Planner. Its API stays on `http://localhost:8000`. This service runs on `http://127.0.0.1:8001`. The Planner backend keeps `EMAIL_SERVICE_APP_ID` and `EMAIL_SERVICE_APP_SECRET` (the `X-App-Id` / `X-App-Secret` values) in `backend/.env` only and posts to `POST /api/v1/emails`.
+
 ## 2. General workflow
 
 ```
@@ -20,12 +22,12 @@ Consuming App backend
 Email Service API  /api/v1/...
    │  AuthenticateApplication middleware   (credentials → ApplicationContext)
    │  RequireAbility middleware            (permission check)
-   │  Validation
-   │  Email processing (queue foundation)
+   │  Validation + idempotency             (EmailController → email_deliveries pending)
+   │  Queue                                (SendEmailJob on queue `emails`)
    │  Provider adapter (EmailProviderInterface)
    ▼
-External Email Provider   ← supplied by owner (NOT configured yet; NullProvider by default)
-   │  delivery result / callbacks
+SMTP server (SmtpProvider; Mailpit locally) or NullProvider (refuses to send)
+   │  delivery result
    ▼
 Email Service records     (email_deliveries, email_delivery_events)
 ```
@@ -34,13 +36,15 @@ Email Service records     (email_deliveries, email_delivery_events)
 
 | Layer | Path | Purpose |
 |---|---|---|
-| HTTP controllers | `app/Http/Controllers/Api/V1/` | Thin JSON endpoints (`HealthController`, `ApplicationController`). |
+| HTTP controllers | `app/Http/Controllers/Api/V1/` | Thin JSON endpoints (`HealthController`, `ApplicationController`, `EmailController`). |
+| Form requests | `app/Http/Requests/` | `SendEmailRequest` (inline content or template, variables, metadata). |
+| Queue jobs | `app/Jobs/` | `SendEmailJob` — claims `pending`, calls the provider, records events/retries. |
 | Auth middleware | `app/Http/Middleware/` | `AuthenticateApplication` (credentials), `RequireAbility` (`ability:...`). |
 | Request context | `app/Support/ApplicationContext.php` | Holds the authenticated `Application` for the current request. |
 | Domain models | `app/Models/` | `Application`, `EmailTemplate`, `EmailDelivery`, `EmailDeliveryEvent`. |
 | Tenant isolation | `app/Models/Concerns/BelongsToApplication.php` | Global scope + auto-assigned `application_id`. |
 | Status vocabulary | `app/Support/Email/EmailStatus.php` | Enum + transition rules. |
-| Provider adapter | `app/Services/Email/Contracts/`, `.../Providers/` | `EmailProviderInterface`, DTOs, `NullProvider`, `ProviderManager`. |
+| Provider adapter | `app/Services/Email/Contracts/`, `.../Providers/` | `EmailProviderInterface`, DTOs, `NullProvider`, `SmtpProvider`, `ProviderManager`. |
 | Application credentials | `app/Services/Applications/` | `ApplicationProvisioner` + `ProvisionedApplication` DTO. |
 | Provisioning CLI | `app/Console/Commands/CreateApplicationCommand.php` | `php artisan email:application:create`. |
 | Config | `config/email.php` | Provider driver, queue name, retry/idempotency/processing settings, credential placeholders. |
@@ -63,7 +67,7 @@ Email Service records     (email_deliveries, email_delivery_events)
 - Abilities (e.g. `email:send`, `templates:read`, `templates:write`, `deliveries:read`) guard routes via the `ability` middleware.
 - No shared user database: consuming apps are separate systems; this service only knows their credentials and permissions.
 
-## 6. Provider adapter (design only — provider NOT chosen)
+## 6. Provider adapter (SMTP implemented; hosted providers pending)
 
 `EmailProviderInterface`:
 - `name(): string`
@@ -72,19 +76,25 @@ Email Service records     (email_deliveries, email_delivery_events)
 - `verifyCallback(array $headers, string $rawBody): bool`
 - `parseCallback(array $headers, string $rawBody): ?ProviderEvent`
 
-`ProviderManager` resolves the configured driver from `config/email.php` (`EMAIL_PROVIDER`, default `null`). `NullProvider` refuses to send (`ProviderNotConfiguredException`) until the owner supplies documentation and a real adapter is implemented. See `provider-integration.md` for the exact unknowns.
+`ProviderManager` resolves the configured driver from `config/email.php` (`EMAIL_PROVIDER`). Two drivers ship:
 
-## 7. Queue foundation
+- `smtp` (`SmtpProvider`) — real delivery through an SMTP server via Symfony Mailer/EsmtpTransport. Configured with `EMAIL_SMTP_*` and `EMAIL_FROM_*`; `smtp_not_configured` / transport errors return a rejected `ProviderResult`. `supportsCallbacks()` is `false`.
+- `null` (`NullProvider`, used in tests) — refuses to send (`ProviderNotConfiguredException`), so a missing configuration fails loudly instead of faking success.
+
+Hosted-provider API adapters (webhooks, status APIs) are still pending owner documentation — see `provider-integration.md`.
+
+## 7. Queue processing
 
 - `QUEUE_CONNECTION=database` (Laravel `jobs`, `failed_jobs`, `job_batches` tables already migrated).
 - `config/email.php` defines queue connection/name (`EMAIL_QUEUE`, default `emails`) and retry settings.
-- Worker command (documented, no jobs implemented yet): `php artisan queue:work --queue=emails`.
+- `SendEmailJob` runs on the `emails` queue with `$tries`/`$backoff` from config, `afterCommit`, stale-`processing` recovery, explicit tenant `ApplicationContext` (the `BelongsToApplication` scope throws in workers), and a `failed()` hook that marks the delivery `failed`.
+- Worker command: `php artisan queue:work --queue=emails --tries=3`.
 
 ## 8. API organisation
 
 - Versioned prefix `/api/v1/` (`routes/api.php`, `Route::prefix('v1')`).
-- Implemented now: `GET /api/v1/health` (public), `GET /api/v1/application` (authenticated self-check).
-- Planned (documented in `api.md`, intentionally not implemented): email submission, template management, delivery retrieval, delivery status, provider callbacks.
+- Implemented now: `GET /api/v1/health` (public), `GET /api/v1/application` (authenticated self-check), `POST /api/v1/emails` (ability `email:send`, idempotent, `202` + queued job).
+- Planned (documented in `api.md`, intentionally not implemented): template management, delivery retrieval, delivery status, provider callbacks.
 
 ## 9. Status lifecycle (see `features.md` for details)
 

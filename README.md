@@ -4,9 +4,11 @@ Standalone, application-agnostic email delivery service. Any consuming applicati
 over an authenticated, versioned REST API (`/api/v1/`). The Email Service owns delivery processing, provider
 integration, templates, delivery records, statuses, retries, logs, application auth and per-application config.
 
-> **This repository is the setup foundation.** The external provider is **not configured** (owner has not supplied
-> documentation yet) and the actual delivery endpoints/jobs are intentionally not implemented.
-> See `provider-integration.md` for what is still needed.
+> **Delivery pipeline implemented.** `POST /api/v1/emails` accepts mail, `SendEmailJob` processes the
+> `emails` queue, and the SMTP adapter (`SmtpProvider`, `EMAIL_PROVIDER=smtp`) hands messages to a real
+> SMTP server (Mailpit locally by default). The `null` driver remains for tests and refuses to send.
+> Hosted-provider API adapters, callbacks and template/delivery CRUD are still pending — see
+> `provider-integration.md`.
 
 ## Stack
 
@@ -30,16 +32,18 @@ integration, templates, delivery records, statuses, retries, logs, application a
 ## Directory highlights
 
 ```
-app/Http/Controllers/Api/V1/    HealthController, ApplicationController
+app/Http/Controllers/Api/V1/    HealthController, ApplicationController, EmailController (POST /emails)
 app/Http/Middleware/            AuthenticateApplication, RequireAbility
+app/Http/Requests/              SendEmailRequest
+app/Jobs/                       SendEmailJob (emails queue: pending → processing → submitted/failed)
 app/Models/                     Application, EmailTemplate, EmailDelivery, EmailDeliveryEvent
 app/Models/Concerns/            BelongsToApplication (tenant isolation scope)
 app/Services/Email/Contracts/   EmailProviderInterface + DTOs (ProviderMessage/Result/Event)
-app/Services/Email/Providers/   NullProvider (default), ProviderManager
+app/Services/Email/Providers/   NullProvider (refuses to send), SmtpProvider (SMTP via Symfony Mailer), ProviderManager
 app/Services/Applications/      ApplicationProvisioner, ProvisionedApplication
 app/Support/                    ApplicationContext; Support/Email/EmailStatus
 app/Console/Commands/           CreateApplicationCommand (email:application:create)
-config/email.php                provider driver, queue, retry/idempotency/processing settings
+config/email.php                provider driver, SMTP config, queue, retry/idempotency/processing settings
 routes/api.php                  /api/v1 routes
 ```
 
@@ -68,24 +72,35 @@ routes/api.php                  /api/v1 routes
    ```
    php artisan email:application:create "Planner App" --abilities=email:send
    ```
-6. **Run the server**:
+   The Daily Planner backend stores those two values locally in `backend/.env` as `EMAIL_SERVICE_APP_ID` and `EMAIL_SERVICE_APP_SECRET` (never committed). Re-run this command only to issue a new secret; the old secret cannot be recovered.
+6. **Run the server** on port **8001**. The Planner API already uses port 8000.
    ```
-   php artisan serve --host=127.0.0.1 --port=8000
+   php artisan serve --host=127.0.0.1 --port=8001
    ```
-   Queue worker (once jobs exist): `php artisan queue:work --queue=emails`.
+   Set `APP_URL=http://127.0.0.1:8001`, `EMAIL_PROVIDER=smtp`, and the `EMAIL_SMTP_*` / `EMAIL_FROM_*` values in `.env`. Start the queue worker: `php artisan queue:work --queue=emails --tries=3`. Local mail capture needs an SMTP listener such as Mailpit on `127.0.0.1:1025`.
 
 ## API quick check
 
 ```
-curl http://127.0.0.1:8000/api/v1/health
-# 200 {"service":"Email Service","status":"ok","api_version":"v1","database":"ok","provider":"null",...}
+curl http://127.0.0.1:8001/api/v1/health
+# 200 {"service":"Email Service","status":"ok","api_version":"v1","database":"ok","provider":"smtp",...}
 
-curl -i http://127.0.0.1:8000/api/v1/application
+curl -i http://127.0.0.1:8001/api/v1/application
 # 401 {"error":{"code":"missing_credentials",...}}
 
-curl -H "X-App-Id: <key_id>" -H "X-App-Secret: <secret>" http://127.0.0.1:8000/api/v1/application
+curl -H "X-App-Id: <key_id>" -H "X-App-Secret: <secret>" http://127.0.0.1:8001/api/v1/application
 # 200 {"application":{...}}
 ```
+
+## Admin status dashboard
+
+Read-only Blade UI on this app (not the Planner frontend). It uses its own session login. It does not accept `X-App-Id` / `X-App-Secret`.
+
+1. Hash a password locally (`php artisan tinker`, then `Hash::make('your-password')`).
+2. Set `DASHBOARD_ADMIN_EMAIL` and `DASHBOARD_ADMIN_PASSWORD_HASH` in `.env`. Leave either blank and login is refused.
+3. Open `http://127.0.0.1:8001/admin` (login at `/admin/login`).
+
+Pages: status (`/admin`, JSON poll at `/admin/status`), deliveries, applications (no `secret_hash`), templates (bodies omitted). The status page has **Send test email**, which uses the same provider path as `php artisan email:test` (recipient defaults to `EMAIL_TEST_RECIPIENT`). Assets: `npm run build`.
 
 ## Testing
 
@@ -94,23 +109,24 @@ php artisan test
 ```
 
 - Tests use SQLite in-memory (`phpunit.xml`). Migrations are SQLite- and MariaDB-compatible.
-- Suites: `HealthTest`, `ApplicationAuthTest`, `ApplicationIsolationTest`, `EmailStatusTest`, `ProviderManagerTest`.
-- Expected: 19 passed (45 assertions).
+- Suites: `HealthTest`, `ApplicationAuthTest`, `ApplicationIsolationTest`, `EmailStatusTest`, `ProviderManagerTest`, `Admin\DashboardTest`.
 
 ## Environment variables (see `.env.example`)
 
 | Variable | Purpose |
 |---|---|
-| `EMAIL_PROVIDER` | Provider driver name (`null` until owner supplies provider docs) |
+| `EMAIL_PROVIDER` | Provider driver name (`smtp` in `.env`, `null` in tests — `NullProvider` refuses to send) |
+| `EMAIL_SMTP_HOST/PORT/ENCRYPTION/USERNAME/PASSWORD/TIMEOUT` | SMTP server connection used by `SmtpProvider` |
+| `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | Default sender when a delivery has no override |
 | `EMAIL_QUEUE` | Queue name for delivery jobs (default `emails`) |
-| `EMAIL_RETRY_MAX_ATTEMPTS`, `EMAIL_RETRY_BACKOFF` | Retry limits (design values; enforced later) |
+| `EMAIL_RETRY_MAX_ATTEMPTS`, `EMAIL_RETRY_BACKOFF` | Job retry limits and backoff seconds |
 | `EMAIL_IDEMPOTENCY_WINDOW_HOURS` | Duplicate-prevention window |
 | `EMAIL_PROCESSING_TIMEOUT_SECONDS` | Stale `processing` reset threshold |
-| `EMAIL_PROVIDER_BASE_URL/API_KEY/WEBHOOK_SECRET` | Placeholders — leave empty until provider docs arrive |
+| `EMAIL_PROVIDER_BASE_URL/API_KEY/WEBHOOK_SECRET` | Placeholders — leave empty until hosted-provider docs arrive |
 
 ## Known incomplete dependencies
 
-- **External email provider**: not chosen/configured — see `provider-integration.md` for the list of required inputs.
-- **Delivery endpoints and queue job**: intentionally not implemented in setup.
+- **Hosted-provider API adapters**: no API-based provider selected — SMTP is implemented; see `provider-integration.md` for the inputs needed to add a hosted provider (webhooks, status APIs).
+- **Template / delivery CRUD endpoints and rate limiting**: planned routes, not implemented.
 - **Git**: this folder is not a git repository yet (`git init` before committing).
 - **IDE language server**: after the vendor repair, reload VS Code if intelephense shows stale errors (`debugs.md`).

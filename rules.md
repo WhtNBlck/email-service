@@ -1,14 +1,14 @@
 # Rules — Email Service
 
 ## Provider rules (hard)
-- Do NOT guess the external provider.
+- Do NOT guess a hosted external provider.
 - Do NOT invent API endpoints, authentication headers, request/response schemas, or webhook behavior.
-- Provider details come ONLY from the owner's documentation (see `provider-integration.md`).
+- Hosted-provider details come ONLY from the owner's documentation (see `provider-integration.md`). The SMTP adapter is configured solely through `EMAIL_SMTP_*` / `EMAIL_FROM_*` env values.
 - Do NOT store real credentials in source code. Real values go in local `.env` only (git-ignored); `.env.example` keeps placeholders.
-- Until a real adapter is implemented, `EMAIL_PROVIDER=null` and `NullProvider` refuses to send.
+- `EMAIL_PROVIDER=null` (`NullProvider`) remains the test default and refuses to send — never replace it with a fake-success adapter.
 
 ## Delivery truthfulness
-- A successful submission to the provider API sets status `submitted` — never `delivered`.
+- A successful `send()` from the provider adapter sets status `submitted` — never `delivered`.
 - `delivered` and `bounced` may only be set from verified provider feedback (callback/status query).
 - The consuming application is responsible for business decisions (when/why/recipient) and never implements provider delivery logic.
 
@@ -22,7 +22,7 @@
 - All endpoints live under the versioned prefix `/api/v1/`.
 - All API errors use the JSON envelope `{ "error": { "code", "message" } }`.
 - All endpoints except `/api/v1/health` require `X-App-Id` + `X-App-Secret` authentication and an ability check where declared.
-- Do not implement delivery endpoints outside an agreed implementation phase (setup is foundation only).
+- The delivery pipeline (`POST /api/v1/emails` + `SendEmailJob` + SMTP adapter) is implemented; template/delivery CRUD, callbacks and rate limiting stay out of scope until their phase is approved.
 
 ## Security rules
 - Secrets stored only as hashes (`secret_hash`); plain secrets shown once at provisioning.

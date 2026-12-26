@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Email\Providers\NullProvider;
+use App\Services\Email\Providers\SmtpProvider;
 
 return [
 
@@ -21,15 +22,26 @@ return [
 
     'provider' => env('EMAIL_PROVIDER') ?: 'null',
 
+    'test_recipient' => env('EMAIL_TEST_RECIPIENT'),
+
     'providers' => [
         'null' => [
             'driver' => NullProvider::class,
             'config' => [],
         ],
-        // 'supplied-provider' => [
-        //     'driver' => ...,
-        //     'config' => ['base_url' => env(...), ...],
-        // ],
+        'smtp' => [
+            'driver' => SmtpProvider::class,
+            'config' => [
+                'host' => env('EMAIL_SMTP_HOST'),
+                'port' => (int) env('EMAIL_SMTP_PORT', 587),
+                'username' => env('EMAIL_SMTP_USERNAME'),
+                'password' => env('EMAIL_SMTP_PASSWORD'),
+                'encryption' => env('EMAIL_SMTP_ENCRYPTION', 'auto'),
+                'from_address' => env('EMAIL_SMTP_FROM_ADDRESS', env('MAIL_FROM_ADDRESS')),
+                'from_name' => env('EMAIL_SMTP_FROM_NAME', env('MAIL_FROM_NAME')),
+                'timeout' => (int) env('EMAIL_SMTP_TIMEOUT', 30),
+            ],
+        ],
     ],
 
     /*

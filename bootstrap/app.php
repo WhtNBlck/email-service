@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AuthenticateApplication;
+use App\Http\Middleware\EnsureDashboardAdmin;
 use App\Http\Middleware\RequireAbility;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -18,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'application' => AuthenticateApplication::class,
             'ability' => RequireAbility::class,
+            'dashboard' => EnsureDashboardAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
