@@ -24,11 +24,17 @@ final class ApplicationProvisioner
         string $name,
         array $abilities = [Application::ABILITY_SEND_EMAIL],
         ?string $slug = null,
+        ?string $fromEmail = null,
+        ?string $fromName = null,
     ): ProvisionedApplication {
         $secret = bin2hex(random_bytes(self::SECRET_BYTES));
+        $fromEmail = $fromEmail !== null ? trim($fromEmail) : null;
+        $fromName = $fromName !== null ? trim($fromName) : null;
 
         $application = Application::create([
             'name' => $name,
+            'from_email' => $fromEmail !== '' ? $fromEmail : null,
+            'from_name' => $fromName !== '' ? $fromName : null,
             'slug' => $this->uniqueSlug($slug ?: $name),
             'key_id' => self::KEY_PREFIX.Str::lower(Str::random(24)),
             'secret_hash' => self::hashSecret($secret),

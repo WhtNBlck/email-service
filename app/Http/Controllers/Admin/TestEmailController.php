@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Email\Exceptions\ProviderNotConfiguredException;
 use App\Services\Email\TestEmailSender;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,13 @@ final class TestEmailController extends Controller
             ]);
         }
 
-        $result = $sender->send($to);
+        try {
+            $result = $sender->send($to);
+        } catch (ProviderNotConfiguredException $e) {
+            return back()->withInput()->withErrors([
+                'to' => "Email sending is not configured ({$e->getMessage()}). Set EMAIL_PROVIDER=smtp and the EMAIL_SMTP_* values in .env, then run php artisan config:cache.",
+            ]);
+        }
 
         if (! $result->accepted) {
             return back()->withInput()->withErrors([

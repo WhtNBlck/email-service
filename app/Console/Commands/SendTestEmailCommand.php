@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Email\Exceptions\ProviderNotConfiguredException;
 use App\Services\Email\TestEmailSender;
 use Illuminate\Console\Command;
 
@@ -27,7 +28,13 @@ final class SendTestEmailCommand extends Command
             return self::FAILURE;
         }
 
-        $result = $sender->send($to, (string) $this->option('subject'));
+        try {
+            $result = $sender->send($to, (string) $this->option('subject'));
+        } catch (ProviderNotConfiguredException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         if (! $result->accepted) {
             $this->error("Failed ({$result->errorCode}): {$result->errorMessage}");

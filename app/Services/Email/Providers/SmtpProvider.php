@@ -42,8 +42,10 @@ final class SmtpProvider implements EmailProviderInterface
             );
         }
 
-        $fromEmail = (string) ($config['from_address'] ?? $message->fromEmail);
-        $fromName = (string) ($config['from_name'] ?? '') ?: ($message->fromName ?? '');
+        $messageFromEmail = trim((string) $message->fromEmail);
+        $messageFromName = trim((string) ($message->fromName ?? ''));
+        $fromEmail = $messageFromEmail !== '' ? $messageFromEmail : (string) ($config['from_address'] ?? '');
+        $fromName = $messageFromName !== '' ? $messageFromName : (string) ($config['from_name'] ?? '');
 
         if ($message->htmlBody === '' && ($message->textBody ?? '') === '') {
             return ProviderResult::rejected('empty_body', 'The message has no HTML or text body.');

@@ -3,6 +3,7 @@
 .DS_Store
 .env
 .env.backup
+/DEPLOYMENT.md
 .env.production
 .phpactor.json
 .phpunit.result.cache

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Requests\SendEmailRequest;
 use App\Jobs\SendEmailJob;
+use App\Models\Application;
 use App\Models\EmailDelivery;
 use App\Models\EmailDeliveryEvent;
 use App\Models\EmailTemplate;
@@ -42,7 +43,7 @@ final class EmailController
 
         [$subject, $htmlBody, $textBody] = $this->resolveContent($data, $template);
 
-        $delivery = $this->createDelivery($application->id, $idempotencyKey, $data, $subject, $htmlBody, $textBody, $template?->id);
+        $delivery = $this->createDelivery($application, $idempotencyKey, $data, $subject, $htmlBody, $textBody, $template?->id);
 
         return $this->accepted($delivery);
     }
@@ -115,7 +116,7 @@ final class EmailController
      * @param  array<string, mixed>  $data
      */
     private function createDelivery(
-        int $applicationId,
+        Application $application,
         string $idempotencyKey,
         array $data,
         string $subject,
@@ -123,8 +124,13 @@ final class EmailController
         string $textBody,
         ?int $templateId,
     ): EmailDelivery {
-        $fromAddress = (string) (config('email.providers.smtp.config.from_address') ?: config('mail.from.address'));
-        $fromName = (string) (config('email.providers.smtp.config.from_name') ?: config('mail.from.name'));
+        $applicationId = $application->id;
+        $defaultFromAddress = (string) (config('email.providers.smtp.config.from_address') ?: config('mail.from.address'));
+        $defaultFromName = (string) (config('email.providers.smtp.config.from_name') ?: config('mail.from.name'));
+        $applicationFromAddress = trim((string) ($application->from_email ?? ''));
+        $applicationFromName = trim((string) ($application->from_name ?? ''));
+        $fromAddress = $applicationFromAddress !== '' ? $applicationFromAddress : $defaultFromAddress;
+        $fromName = $applicationFromName !== '' ? $applicationFromName : $defaultFromName;
 
         try {
             $delivery = EmailDelivery::create([

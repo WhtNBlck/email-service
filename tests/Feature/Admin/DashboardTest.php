@@ -122,6 +122,27 @@ class DashboardTest extends TestCase
         $this->assertSame('person@example.com', FakeAcceptingProvider::$lastTo);
     }
 
+    public function test_test_email_reports_unconfigured_provider_without_server_error(): void
+    {
+        config(['email.provider' => 'null']);
+
+        $this->from(route('admin.login'))
+            ->post(route('admin.login.store'), [
+                'email' => self::EMAIL,
+                'password' => self::PASSWORD,
+            ]);
+
+        $this->from(route('admin.dashboard'))
+            ->post(route('admin.test-email'), ['to' => 'person@example.com'])
+            ->assertRedirect(route('admin.dashboard'))
+            ->assertSessionHasErrors('to');
+
+        $this->assertStringContainsString(
+            'Email provider driver [null] is not configured',
+            (string) session('errors')->first('to'),
+        );
+    }
+
     public function test_test_email_requires_a_recipient(): void
     {
         config(['email.test_recipient' => '']);

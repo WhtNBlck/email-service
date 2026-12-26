@@ -27,6 +27,7 @@ integration, templates, delivery records, statuses, retries, logs, application a
 | `prompts.md` | Reusable prompts for the next implementation phases |
 | `debugs.md` | Environment/setup issues and how they were resolved |
 | `provider-integration.md` | Adapter contract + missing owner inputs |
+| `daily-planner-integration.md` | Daily Planner app integration, per-app sender support, live deployment and verification |
 | `debugging/backend.log` | Append-only debugging log |
 
 ## Directory highlights
@@ -72,6 +73,11 @@ routes/api.php                  /api/v1 routes
    ```
    php artisan email:application:create "Planner App" --abilities=email:send
    ```
+   Optional per-application sender overrides:
+   ```
+   php artisan email:application:create "Daily Planner" --abilities=email:send --from-email=whtnblck.dev@gmail.com --from-name="Daily Planner"
+   ```
+   `--from-email` must be a sender the active provider accepts (for Gmail SMTP it must match the authenticated Gmail account or a verified alias); `--from-name` sets the display name per application. Applications without overrides use the global sender config.
    The Daily Planner backend stores those two values locally in `backend/.env` as `EMAIL_SERVICE_APP_ID` and `EMAIL_SERVICE_APP_SECRET` (never committed). Re-run this command only to issue a new secret; the old secret cannot be recovered.
 6. **Run the server** on port **8001**. The Planner API already uses port 8000.
    ```

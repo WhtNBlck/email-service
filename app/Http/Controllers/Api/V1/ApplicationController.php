@@ -21,6 +21,8 @@ final class ApplicationController
             'application' => [
                 'id' => $application->id,
                 'name' => $application->name,
+                'from_email' => $application->from_email,
+                'from_name' => $application->from_name,
                 'slug' => $application->slug,
                 'key_id' => $application->key_id,
                 'abilities' => $application->abilities,

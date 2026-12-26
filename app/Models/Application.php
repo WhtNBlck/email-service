@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @property int $id
  * @property string $name
+ * @property string|null $from_email
+ * @property string|null $from_name
  * @property string $slug
  * @property string $key_id
  * @property string $secret_hash
@@ -29,6 +31,8 @@ class Application extends Model
 
     protected $fillable = [
         'name',
+        'from_email',
+        'from_name',
         'slug',
         'key_id',
         'secret_hash',
